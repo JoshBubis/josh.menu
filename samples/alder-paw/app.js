@@ -3,68 +3,38 @@ const products = {
   rope: { name: "Pocket Play Kit", cents: 1800 },
   lick: { name: "Slow Moment Lick Mat", cents: 1600 }
 };
-const visits = {
-  first: { name: "First consultation", minutes: 60, cents: 13500 },
-  follow: { name: "Follow-up visit", minutes: 30, cents: 8500 }
-};
-const slots = ["09:00", "10:15", "13:30"];
-const depositCents = 2500;
 const shippingCents = 650;
 const storageKey = "alder-paw-demo-v1";
 const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
-const clinicZone = "America/Chicago";
 const displayPrice = cents => money.format(cents / 100);
 const $ = selector => document.querySelector(selector);
 const dialog = $("#drawer");
 const drawerTitle = $("#drawer-title");
 const drawerContent = $("#drawer-content");
-const dateInClinic = new Intl.DateTimeFormat("en-US", { timeZone: clinicZone, year: "numeric", month: "2-digit", day: "2-digit" });
-const dateLabel = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" });
+const emptyCart = () => ({ mat: 0, rope: 0, lick: 0 });
 
-function readSaved() {
+function readCart() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}") || {};
-    return {
-      cart: Object.fromEntries(Object.keys(products).map(id => [id, Math.min(9, Math.max(0, Number.parseInt(saved.cart?.[id], 10) || 0))])),
-      bookings: Array.isArray(saved.bookings) ? saved.bookings.filter(key => typeof key === "string") : []
-    };
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    return Object.fromEntries(Object.keys(products).map(id => [
+      id, Math.min(9, Math.max(0, Number.parseInt(saved?.cart?.[id], 10) || 0))
+    ]));
   } catch {
-    return { cart: { mat: 0, rope: 0, lick: 0 }, bookings: [] };
+    return emptyCart();
   }
 }
 
-let saved = readSaved();
-
-function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify(saved)); } catch { /* Keep the current demo usable in memory. */ }
-}
-
-function scheduleDays() {
-  const parts = Object.fromEntries(dateInClinic.formatToParts(new Date()).map(({ type, value }) => [type, value]));
-  const start = new Date(Date.UTC(+parts.year, +parts.month - 1, +parts.day));
-  return Array.from({ length: 28 }, (_, offset) => {
-    const date = new Date(start);
-    date.setUTCDate(date.getUTCDate() + offset + 1);
-    return date;
-  }).filter(date => [2, 3, 4, 6].includes(date.getUTCDay()));
-}
-
-const dates = scheduleDays();
-const timesFor = date => date?.getUTCDay() === 6 ? slots.slice(0, 2) : slots;
-const dateKey = date => date.toISOString().slice(0, 10);
-const slotKey = (date, time) => `${dateKey(date)}T${time}`;
-const labelTime = time => {
-  const [hours, minutes] = time.split(":").map(Number);
-  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours < 12 ? "AM" : "PM"}`;
-};
-
-let datePage = 0;
-let selectedDay = dates.find(date => timesFor(date).some(time => !saved.bookings.includes(slotKey(date, time)))) || dates[0];
-let selectedTime = null;
-let appointment = null;
+let cart = readCart();
 let delivery = "pickup";
 let returnFocus = null;
-const pageSize = 4;
+
+function save() {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({ cart }));
+  } catch {
+    // The bag still works for the current visit.
+  }
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -72,108 +42,6 @@ function element(tag, text, className) {
   if (className) node.className = className;
   return node;
 }
-
-function renderDates() {
-  const days = $("#days");
-  days.replaceChildren();
-  for (const day of dates.slice(datePage * pageSize, (datePage + 1) * pageSize)) {
-    const [weekday, label] = dateLabel.format(day).split(", ");
-    const button = element("button", weekday);
-    button.type = "button";
-    button.append(element("span", label));
-    button.setAttribute("aria-label", dateLabel.format(day));
-    button.setAttribute("aria-pressed", String(selectedDay === day));
-    button.disabled = timesFor(day).every(time => saved.bookings.includes(slotKey(day, time)));
-    button.addEventListener("click", () => {
-      selectedDay = day;
-      selectedTime = null;
-      $("#booking-error").textContent = "";
-      renderDates();
-      days.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
-    });
-    days.append(button);
-  }
-  $("#prev-days").disabled = datePage === 0;
-  $("#next-days").disabled = (datePage + 1) * pageSize >= dates.length;
-
-  const times = $("#times");
-  times.replaceChildren();
-  for (const time of timesFor(selectedDay)) {
-    const button = element("button", labelTime(time));
-    button.type = "button";
-    button.setAttribute("aria-pressed", String(selectedTime === time));
-    button.disabled = saved.bookings.includes(slotKey(selectedDay, time));
-    if (button.disabled) button.setAttribute("aria-label", `${labelTime(time)}, reserved`);
-    button.addEventListener("click", () => {
-      selectedTime = time;
-      $("#booking-error").textContent = "";
-      renderDates();
-      times.querySelector("[aria-pressed=true]")?.focus({ preventScroll: true });
-    });
-    times.append(button);
-  }
-}
-
-function setDatePage(change) {
-  datePage += change;
-  const shown = dates.slice(datePage * pageSize, (datePage + 1) * pageSize);
-  selectedDay = shown.find(date => timesFor(date).some(time => !saved.bookings.includes(slotKey(date, time)))) || shown[0];
-  selectedTime = null;
-  $("#booking-error").textContent = "";
-  renderDates();
-  $("#days button:not(:disabled)")?.focus({ preventScroll: true });
-}
-
-function describeAppointment(info) {
-  return `${info.visit.name} · ${dateLabel.format(info.date)} at ${labelTime(info.time)} CT · ${info.visit.minutes} min`;
-}
-
-function showDetails(show) {
-  $("#booking-fields").hidden = show;
-  $("#booking-details").hidden = !show;
-  $("#pet").disabled = !show;
-  if (show) $("#details-title").focus();
-}
-
-$("#prev-days").addEventListener("click", () => setDatePage(-1));
-$("#next-days").addEventListener("click", () => setDatePage(1));
-$("#book-next").addEventListener("click", () => {
-  if (!selectedTime) {
-    $("#booking-error").textContent = "Choose an available time to continue.";
-    return;
-  }
-  $("#booking-summary").textContent = describeAppointment({ visit: visits[$("#visit").value], date: selectedDay, time: selectedTime });
-  showDetails(true);
-});
-$("#booking-back").addEventListener("click", () => {
-  showDetails(false);
-  $("#book-next").focus();
-});
-$("#sample-pet").addEventListener("click", () => { $("#pet").value = "Maple"; $("#pet").focus(); });
-$("#booking-form").addEventListener("submit", event => {
-  event.preventDefault();
-  if (!selectedTime) return;
-  const pet = $("#pet").value.trim();
-  if (!pet) {
-    $("#details-error").textContent = "Enter a sample pet name.";
-    $("#pet").focus();
-    return;
-  }
-  $("#details-error").textContent = "";
-  appointment = { pet, visit: visits[$("#visit").value], date: selectedDay, time: selectedTime, deposit: $("#deposit").checked };
-  const reference = event.submitter || document.activeElement;
-  openDrawer(appointment.deposit ? "Review and pay" : "Review appointment", reference);
-  drawerContent.replaceChildren(element("p", describeAppointment(appointment)), element("p", `Pet: ${pet}`, "fine"));
-  drawerContent.append(row("Visit price", displayPrice(appointment.visit.cents)));
-  if (appointment.deposit) {
-    drawerContent.append(row("Demo deposit today", displayPrice(depositCents)));
-    drawerContent.append(row("Balance at visit", displayPrice(appointment.visit.cents - depositCents)));
-    addPaymentForm(depositCents, finishBooking);
-  } else {
-    drawerContent.append(row("Due today", displayPrice(0)));
-    drawerContent.append(action("Confirm demo appointment", finishBooking));
-  }
-});
 
 function openDrawer(title, trigger) {
   if (!dialog.open) {
@@ -213,7 +81,7 @@ function addPaymentForm(total, onApproved) {
   message.setAttribute("role", "alert");
   const pay = element("button", `Pay ${displayPrice(total)} in demo`, "button");
   pay.type = "submit";
-  form.append(label, method, element("p", "Sample cards only. No payment is collected.", "fine"), message, pay);
+  form.append(label, method, element("p", "Demo checkout. No charge.", "fine"), message, pay);
   method.addEventListener("change", () => { message.textContent = ""; });
   form.addEventListener("submit", event => {
     event.preventDefault();
@@ -228,50 +96,14 @@ function addPaymentForm(total, onApproved) {
 
 const reference = prefix => `${prefix}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
 
-function finishBooking() {
-  const key = slotKey(appointment.date, appointment.time);
-  const latest = readSaved();
-  if (latest.bookings.includes(key) || saved.bookings.includes(key)) {
-    saved.bookings = [...new Set([...saved.bookings, ...latest.bookings])];
-    dialog.close();
-    showDetails(false);
-    selectedTime = null;
-    renderDates();
-    $("#booking-error").textContent = "That demo time was just reserved. Choose another time.";
-    $("#book-next").focus();
-    return;
-  }
-  saved.bookings = [...new Set([...saved.bookings, ...latest.bookings, key])];
-  save();
-  const result = $("#booking-confirmation");
-  result.replaceChildren();
-  const heading = element("h3", `${appointment.pet} is on the demo calendar.`, "dialog-title");
-  heading.tabIndex = -1;
-  result.append(heading, element("p", describeAppointment(appointment)),
-    element("p", `${reference("AP")} · ${appointment.deposit ? "Demo deposit recorded" : "Pay at visit"}`));
-  result.append(action("Book another demo visit", () => {
-    result.hidden = true;
-    $("#booking-form").hidden = false;
-    $("#booking-form").reset();
-    showDetails(false);
-    selectedTime = null;
-    renderDates();
-    $("#visit").focus();
-  }, "button outline"));
-  $("#booking-form").hidden = true;
-  result.hidden = false;
-  dialog.close();
-  heading.focus();
-}
-
 function updateBag() {
-  $("[data-count]").textContent = String(Object.values(saved.cart).reduce((sum, quantity) => sum + quantity, 0));
+  $("[data-count]").textContent = String(Object.values(cart).reduce((sum, quantity) => sum + quantity, 0));
 }
 
 function renderBag() {
   drawerTitle.textContent = "Your bag";
   drawerContent.replaceChildren();
-  const lines = Object.entries(saved.cart).filter(([, quantity]) => quantity > 0);
+  const lines = Object.entries(cart).filter(([, quantity]) => quantity > 0);
   let subtotal = 0;
   for (const [id, quantity] of lines) {
     const line = element("div", "", "drawer-line");
@@ -280,7 +112,7 @@ function renderBag() {
     const controls = element("div", "", "qty");
     for (const [change, label, verb] of [[-1, "−", "Remove one"], [1, "+", "Add one"]]) {
       const counter = action(label, () => {
-        saved.cart[id] += change;
+        cart[id] += change;
         save();
         updateBag();
         renderBag();
@@ -322,12 +154,12 @@ function renderCheckout(subtotal) {
   drawerContent.append(action("← Back to bag", () => { renderBag(); drawerTitle.focus(); }, "back-button"), deliveryLabel, method, row("Subtotal", displayPrice(subtotal)),
     row("Shipping", displayPrice(fee)), row("Demo total", displayPrice(subtotal + fee)));
   addPaymentForm(subtotal + fee, () => {
-    saved.cart = { mat: 0, rope: 0, lick: 0 };
+    cart = emptyCart();
     save();
     updateBag();
     drawerTitle.textContent = "Demo order complete";
     drawerContent.replaceChildren(row("Order", reference("AP-SHOP")), row("Demo payment", displayPrice(subtotal + fee)),
-      element("p", delivery === "ship" ? "Sample shipping selected. No items will ship." : "Clinic pickup selected for this demo.", "fine"),
+      element("p", delivery === "ship" ? "Sample shipping" : "Clinic pickup", "fine"),
       action("Done", () => dialog.close()));
     drawerTitle.focus();
   });
@@ -341,8 +173,8 @@ $("[data-cart]").addEventListener("click", event => {
 document.querySelectorAll("[data-add]").forEach(button => {
   button.addEventListener("click", () => {
     const id = button.dataset.add;
-    if (saved.cart[id] < 9) {
-      saved.cart[id] += 1;
+    if (cart[id] < 9) {
+      cart[id] += 1;
       save();
       updateBag();
       $("#shop-status").textContent = `${products[id].name} added to your bag.`;
@@ -351,14 +183,55 @@ document.querySelectorAll("[data-add]").forEach(button => {
     renderBag();
   });
 });
-window.addEventListener("storage", event => {
-  if (event.key !== storageKey) return;
-  saved = readSaved();
-  if (selectedTime && saved.bookings.includes(slotKey(selectedDay, selectedTime))) selectedTime = null;
-  renderDates();
-  updateBag();
+const schedule = $("#schedule-button");
+const note = $("#referral-note");
+const navLinks = document.querySelectorAll("nav [data-view]");
+
+function showReferral(show) {
+  schedule.setAttribute("aria-expanded", String(show));
+  note.hidden = !show;
+  note.textContent = show ? "By referral only" : "";
+}
+
+schedule.addEventListener("click", () => showReferral(note.hidden));
+document.addEventListener("click", event => {
+  if (!note.hidden && !event.target.closest(".schedule")) showReferral(false);
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !note.hidden && !dialog.open) {
+    showReferral(false);
+    schedule.focus();
+  }
 });
 
-datePage = Math.floor(dates.indexOf(selectedDay) / pageSize);
-renderDates();
+function showView(focusHeading = false) {
+  const store = location.hash === "#store";
+  $("#about-us").hidden = store;
+  $("#store").hidden = !store;
+  for (const link of navLinks) {
+    if (link.dataset.view === (store ? "store" : "about-us")) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  showReferral(false);
+  if (focusHeading) $(store ? "#store-title" : "#about-title").focus({ preventScroll: true });
+}
+
+document.querySelectorAll("[data-view]").forEach(link => {
+  link.addEventListener("click", event => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+    showView(true);
+  });
+});
+window.addEventListener("popstate", () => showView());
+window.addEventListener("hashchange", () => showView());
+window.addEventListener("storage", event => {
+  if (event.key === storageKey && !dialog.open) {
+    cart = readCart();
+    updateBag();
+  }
+});
+
+showView();
 updateBag();

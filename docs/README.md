@@ -21,7 +21,7 @@ no **Source** links to `github.com/JoshBubis`. See `AGENTS.md`.
 - `index.html` — hero, then **samples**, then systems (“Beyond the page”), approach, **Work**, process, FAQ, about, CTA. Slim nav: Samples · Work · FAQ · About · Start. Live chat is linked from the systems card, the systems row, the first FAQ answer, and the footer — not from the primary nav. `/menu/` stays off the front.
 - `menu/` — visual **plates** first, then shapes & sides (systems as sides). Classy menu metaphor — not restaurant kitsch; don’t overuse “kitchen” sitewide. Indexable.
 - `samples/demo-chat.js` + `demo-chat.css` — proactive sample chat (no Turnstile, canned reply). Wired on Marlowe, Ridgewood, Elena Voss, Mora.
-- `samples/alder-paw/` — fictional pet acupuncture clinic with a Central-time calendar, browser-local reservations, cart, shipping and pickup totals, and simulated payments for orders or deposits. It uses sample data and sends no bookings or payments to outside services.
+- `samples/alder-paw/` — minimalist pet acupuncture sample with About Us, a small store with demo checkout, and a Schedule control that displays “By referral only.”
 - `samples/mora/` — small-batch ceramics maker (lookbook + reserve hold)
 - `samples/harbor-lane/` — browse-led cruise demo; also in `/Users/jbair/Projects/clients/harborlanetravel.com`
 - `samples/northline/` — classic full-bleed GC lander; also in `/Users/jbair/Projects/clients/northlinecontracting.com`
