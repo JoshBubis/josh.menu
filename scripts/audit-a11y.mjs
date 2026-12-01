@@ -19,6 +19,7 @@ const pages = [
   "/",
   "/contact.html",
   "/samples/",
+  "/samples/alder-paw/",
   "/samples/harbor-lane/",
   "/samples/northline/",
   "/samples/holloway/",
