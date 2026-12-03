@@ -9,7 +9,7 @@
     "render-og": "node scripts/render-og.mjs"
   },
   "devDependencies": {
-    "axe-core": "^4.12.1",
-    "playwright": "^1.61.1"
+    "axe-core": "^4.14.1",
+    "playwright": "^1.65.2"
   }
 }
